@@ -98,8 +98,9 @@ retains read-only repository access.
 Configure the environment with these variables:
 
 - `AWS_ROLE_ARN`: the dedicated Bedrock validation role
-- `AWS_REGION`: `us-east-1`
-- `BEDROCK_MODEL_ID`: `anthropic.claude-3-5-sonnet-20241022-v2:0`
+- `AWS_REGION`: `eu-north-1`
+- `BEDROCK_PROVIDER`: `runtime`
+- `BEDROCK_MODEL_ID`: `eu.anthropic.claude-sonnet-4-6`
 
 Store `DUSK_GATE_API_KEY` as an environment secret. Do not store long-lived AWS
 access keys. Restrict the AWS role trust policy to

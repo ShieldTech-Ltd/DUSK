@@ -25,11 +25,11 @@ AWS STS AssumeRoleWithWebIdentity
   v
 IAM Role: DuskRealAgentBedrockRole
   |
-  | bedrock:GetFoundationModel + bedrock:InvokeModel
-  | resource: foundation model ARN (no account ID, no wildcard)
+  | bedrock:ListInferenceProfiles + bedrock:InvokeModel
+  | resource: EU inference profile and its foundation models
   |
   v
-Bedrock Runtime Converse API (us-east-1)
+Bedrock Runtime Converse API (eu-north-1)
   |
   v
 DUSK Gate /v1/gate (Docker Compose, local only, no public endpoint)
@@ -67,7 +67,7 @@ with a different subject is rejected by STS before any AWS API call is made.
 
 | Permission | Reason |
 |---|---|
-| `bedrock:GetFoundationModel` | Required by the workflow model pre-check |
+| `bedrock:ListInferenceProfiles` | Required by the setup profile pre-check |
 | `bedrock:InvokeModel` | Required by Bedrock Converse API (`client.converse()`) |
 
 No other permissions are granted. `bedrock:InvokeModelWithResponseStream` is
@@ -75,19 +75,19 @@ not included because the application does not use streaming.
 
 Resource restriction:
 ```
-arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0
+arn:aws:bedrock:eu-north-1:ACCOUNT_ID:inference-profile/eu.anthropic.claude-sonnet-4-6
 ```
 
-The double colon (`::`) is correct. AWS foundation model ARNs do not include
-an account ID.
+The inference profile ARN includes the account ID. Its policy also allows the
+foundation model in the six EU destination Regions listed in the template.
 
 ---
 
 ## AWS Prerequisites
 
-1. An AWS account with Bedrock access in `us-east-1`.
-2. Model access enabled for `anthropic.claude-3-5-sonnet-20241022-v2:0`.
-   Enable it in the Bedrock console under Model Access.
+1. An AWS project with Amazon Bedrock available in `eu-north-1`.
+2. The `eu.anthropic.claude-sonnet-4-6` inference profile is active in the
+   project and region.
 3. AWS CLI installed and authenticated (`aws sts get-caller-identity` returns
    successfully).
 4. IAM permissions to create/update a CloudFormation stack with
@@ -102,14 +102,13 @@ an account ID.
 Before deploying, verify:
 
 ```bash
-aws bedrock get-foundation-model \
-  --model-identifier anthropic.claude-3-5-sonnet-20241022-v2:0 \
-  --region us-east-1
+aws bedrock list-inference-profiles \
+  --region eu-north-1 \
+  --query "inferenceProfileSummaries[?inferenceProfileId=='eu.anthropic.claude-sonnet-4-6'].{id:inferenceProfileId,status:status}" \
+  --output table
 ```
 
-If this returns `ValidationException` or `AccessDeniedException`, enable model
-access in the AWS console (Bedrock > Model access > Manage model access) and
-wait up to 5 minutes for propagation.
+Confirm that the profile appears with status `ACTIVE` before deploying.
 
 Do not change the model ID without explicit approval. Report the blocker
 separately.
@@ -121,6 +120,8 @@ separately.
 Run from the repository root after the PR is merged to `main`:
 
 ```powershell
+$env:AWS_PROFILE = "codex-agent"
+$env:AWS_DEFAULT_REGION = "eu-north-1"
 scripts/setup-bedrock-oidc.ps1 -Deploy -Confirm
 ```
 
@@ -128,7 +129,8 @@ This will:
 1. Check all prerequisites.
 2. Validate Bedrock model availability.
 3. Create or update the `dusk-bedrock-real-agent` CloudFormation stack.
-4. Set `AWS_ROLE_ARN` as a GitHub environment variable in `real-agent`.
+4. Set `AWS_REGION`, `BEDROCK_PROVIDER`, `BEDROCK_MODEL_ID`, and `AWS_ROLE_ARN`
+   as GitHub environment variables in `real-agent`.
 
 If a GitHub OIDC provider already exists in the account:
 
@@ -162,8 +164,9 @@ The `real-agent` environment must have:
 | Name | Type | Value |
 |---|---|---|
 | `AWS_ROLE_ARN` | Variable | Set by the setup script after deployment |
-| `AWS_REGION` | Variable | `us-east-1` |
-| `BEDROCK_MODEL_ID` | Variable | `anthropic.claude-3-5-sonnet-20241022-v2:0` |
+| `AWS_REGION` | Variable | `eu-north-1` |
+| `BEDROCK_PROVIDER` | Variable | `runtime` |
+| `BEDROCK_MODEL_ID` | Variable | `eu.anthropic.claude-sonnet-4-6` |
 | `DUSK_GATE_API_KEY` | Secret | Set manually, not by this script |
 
 Set variables and secrets in the GitHub UI:
@@ -223,7 +226,7 @@ To remove all AWS resources created by this stack:
 ```bash
 aws cloudformation delete-stack \
   --stack-name dusk-bedrock-real-agent \
-  --region us-east-1
+  --region eu-north-1
 ```
 
 After deletion, remove the `AWS_ROLE_ARN` variable from the `real-agent`
@@ -236,9 +239,8 @@ conditional). If you supplied an existing provider ARN, it will not be deleted.
 
 ## Expected Costs
 
-The Bedrock Converse API is billed per input and output token. A single test
-run with `anthropic.claude-3-5-sonnet-20241022-v2:0` typically costs under
-USD 0.10 for a short scenario. The weekly scheduled run (Sunday 02:00 UTC)
+The Bedrock Converse API is billed per input and output token. The exact cost
+depends on prompt and response size. The weekly scheduled run (Sunday 02:00 UTC)
 still requires `ritiksah141` approval, so it will not run unattended.
 
 Review the Bedrock pricing page for current rates before running large test
@@ -249,14 +251,14 @@ suites.
 ## Troubleshooting
 
 **AccessDenied from Bedrock:**
-- Verify the IAM role has `bedrock:GetFoundationModel` for the model pre-check.
+- Verify the IAM role has `bedrock:ListInferenceProfiles` for profile discovery.
 - Verify model access is enabled in the Bedrock console.
 - Verify the IAM role has `bedrock:InvokeModel` on the correct model ARN.
 - Verify the region in `AWS_REGION` matches where model access was enabled.
-- Run `aws bedrock get-foundation-model --model-identifier <id>` with the role's credentials.
+- Run `aws bedrock list-inference-profiles --region eu-north-1` with the role's credentials.
 
 **Invalid model ID:**
-- Run `aws bedrock list-foundation-models --region us-east-1` to see available models.
+- Run `aws bedrock list-inference-profiles --region eu-north-1` to see available profiles.
 - Do not change the model ID without approval. Report the blocker.
 
 **Missing model access:**
