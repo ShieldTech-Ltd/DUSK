@@ -21,9 +21,9 @@ Parameters:
     Description: GitHub Actions environment name (must match exactly)
   BedrockModelId:
     Type: String
-    Default: us.anthropic.claude-sonnet-4-6
+    Default: eu.anthropic.claude-sonnet-4-6
     Description: >
-      Bedrock inference profile ID. Must be available in this account and region.
+      EU Bedrock inference profile ID. Must be available in this account and region.
   BedrockFoundationModelId:
     Type: String
     Default: anthropic.claude-sonnet-4-6
@@ -104,10 +104,13 @@ Resources:
                   - Fn::Sub: "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}"
                   # Converse authorizes both the inference profile and the
                   # foundation model in every destination region advertised
-                  # by the US cross-region inference profile.
-                  - Fn::Sub: "arn:aws:bedrock:us-east-1::foundation-model/${BedrockFoundationModelId}"
-                  - Fn::Sub: "arn:aws:bedrock:us-east-2::foundation-model/${BedrockFoundationModelId}"
-                  - Fn::Sub: "arn:aws:bedrock:us-west-2::foundation-model/${BedrockFoundationModelId}"
+                  # by the EU cross-region inference profile.
+                  - Fn::Sub: "arn:aws:bedrock:eu-central-1::foundation-model/${BedrockFoundationModelId}"
+                  - Fn::Sub: "arn:aws:bedrock:eu-north-1::foundation-model/${BedrockFoundationModelId}"
+                  - Fn::Sub: "arn:aws:bedrock:eu-south-1::foundation-model/${BedrockFoundationModelId}"
+                  - Fn::Sub: "arn:aws:bedrock:eu-south-2::foundation-model/${BedrockFoundationModelId}"
+                  - Fn::Sub: "arn:aws:bedrock:eu-west-1::foundation-model/${BedrockFoundationModelId}"
+                  - Fn::Sub: "arn:aws:bedrock:eu-west-3::foundation-model/${BedrockFoundationModelId}"
 
 Outputs:
   RoleArn:
@@ -132,5 +135,5 @@ Outputs:
       Fn::Sub: "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}"
     Description: >
       IAM resource ARN used in the Bedrock permission. Inference profile ARN
-      format (includes account ID). Use with us.anthropic.claude-sonnet-4-6
+      format (includes account ID). Use with eu.anthropic.claude-sonnet-4-6
       or equivalent inference profile ID as BedrockModelId.

@@ -6,7 +6,7 @@
     Modes:
       (default)        Read-only validation. No AWS or GitHub writes.
       -Deploy -Confirm Creates or updates the CloudFormation stack and sets
-                       AWS_ROLE_ARN as a GitHub environment variable.
+                       the AWS role, region, provider, and model variables in GitHub.
 
     This script never dispatches the real-agent workflow.
     This script never prints secret values.
@@ -113,12 +113,16 @@ Write-Host "GitHub CLI authenticated."
 
 # Step 4: AWS region
 $region = Get-AwsRegion
+if ($region -ne "eu-north-1") {
+    Write-Error "Set AWS_DEFAULT_REGION to eu-north-1. The IAM policy covers the EU inference profile destinations for Stockholm."
+    exit 1
+}
 Write-Host "AWS region: $region"
 
 # Step 5: Bedrock model availability
 Write-Host ""
 Write-Host "=== Validating Bedrock model availability ==="
-$modelId = "us.anthropic.claude-sonnet-4-6"
+$modelId = "eu.anthropic.claude-sonnet-4-6"
 $foundationModelId = "anthropic.claude-sonnet-4-6"
 # Claude 4.x models use inference profiles. Check via list-inference-profiles.
 $profilesJson = aws bedrock list-inference-profiles `
@@ -130,7 +134,7 @@ Could not list Bedrock inference profiles in region '$region'.
 AWS error: $profilesJson
 
 Action required:
-  1. Confirm the AWS region is correct (must be us-east-1 for Claude Sonnet 4.6).
+  1. Confirm the AWS region is correct (use eu-north-1 for the EU Claude Sonnet 4.6 profile).
   2. Confirm the IAM user has bedrock:ListInferenceProfiles permission.
   3. Do not silently change the model ID. Report this blocker separately.
 "@
@@ -320,19 +324,25 @@ if (-not $roleArn) {
 }
 Write-Host "RoleArn: $roleArn"
 
-# Step 11: Set AWS_ROLE_ARN as GitHub environment variable (not a secret)
+# Step 11: Set real-agent AWS configuration as GitHub environment variables (not secrets)
 Write-Host ""
-Write-Host "=== Setting AWS_ROLE_ARN GitHub environment variable ==="
-gh variable set AWS_ROLE_ARN `
-    --body $roleArn `
-    --env $GitHubEnvironment `
-    --repo $GitHubRepo
+foreach ($setting in @(
+    @{ Name = "AWS_REGION"; Value = $region }
+    @{ Name = "BEDROCK_PROVIDER"; Value = "runtime" }
+    @{ Name = "BEDROCK_MODEL_ID"; Value = $modelId }
+    @{ Name = "AWS_ROLE_ARN"; Value = $roleArn }
+)) {
+    gh variable set $setting.Name `
+        --body $setting.Value `
+        --env $GitHubEnvironment `
+        --repo $GitHubRepo
 
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "Failed to set AWS_ROLE_ARN. Check gh auth permissions."
-    exit 1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Failed to set GitHub variable $($setting.Name). Check gh auth permissions."
+        exit 1
+    }
 }
-Write-Host "AWS_ROLE_ARN configured in environment '$GitHubEnvironment'."
+Write-Host "AWS_REGION, BEDROCK_PROVIDER, BEDROCK_MODEL_ID, and AWS_ROLE_ARN configured in '$GitHubEnvironment'."
 
 Write-Host ""
 Write-Host "=== Setup complete ==="

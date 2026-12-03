@@ -321,7 +321,14 @@ def test_invoke_model_allows_profile_and_underlying_foundation_model() -> None:
     assert any("inference-profile/${BedrockModelId}" in resource for resource in resources)
     expected_foundation_resources = {
         f"arn:aws:bedrock:{region}::foundation-model/${{BedrockFoundationModelId}}"
-        for region in ("us-east-1", "us-east-2", "us-west-2")
+        for region in (
+            "eu-central-1",
+            "eu-north-1",
+            "eu-south-1",
+            "eu-south-2",
+            "eu-west-1",
+            "eu-west-3",
+        )
     }
     assert expected_foundation_resources <= {
         resource["Fn::Sub"]
@@ -329,3 +336,4 @@ def test_invoke_model_allows_profile_and_underlying_foundation_model() -> None:
         if isinstance(resource, dict) and "Fn::Sub" in resource
     }
     assert t["Parameters"]["BedrockFoundationModelId"]["Default"] == ("anthropic.claude-sonnet-4-6")
+    assert t["Parameters"]["BedrockModelId"]["Default"] == "eu.anthropic.claude-sonnet-4-6"
