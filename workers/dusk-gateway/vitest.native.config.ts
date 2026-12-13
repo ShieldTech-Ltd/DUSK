@@ -28,11 +28,23 @@ export default defineConfig({
       bindings: { DUSK_GATEWAY_TOKEN: "native-test-token", DUSK_SCOPE_CONTEXT_KEY: "native-test-context-key-at-least-32-characters" },
       serviceBindings: {
         NATIVE_POLICY: async (request) => {
-          const response = await fetch(`${nativeUrl}${new URL(request.url).pathname}`, {
-            method: request.method, body: request.method === "GET" ? undefined : await request.arrayBuffer(), headers: request.headers,
+          const headers = new Headers();
+          for (const name of ["Content-Type", "X-DUSK-Scope-Time", "X-DUSK-Scope-Proof"]) {
+            const value = request.headers.get(name);
+            if (value) headers.set(name, value);
+          }
+          const body = request.method === "GET" ? undefined : await request.arrayBuffer();
+          const response = await fetch(nativeUrl + new URL(request.url).pathname, {
+            method: request.method, body, headers,
             redirect: "error", signal: AbortSignal.timeout(5000),
           });
-          return new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers });
+          const contentType = response.headers.get("content-type");
+          if (!contentType?.startsWith("application/json")) {
+            throw new Error("Owned native fixture returned non-JSON HTTP status " + response.status);
+          }
+          return new Response(await response.arrayBuffer(), {
+            status: response.status, headers: { "Content-Type": contentType },
+          });
         },
         OWNED_TARGET: "owned-target-test",
       },
