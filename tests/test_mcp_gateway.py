@@ -1,5 +1,6 @@
 import asyncio
 import sqlite3
+from datetime import UTC, datetime, timedelta
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -23,7 +24,7 @@ def test_durable_admission_and_revocation(tmp_path):
         arrivals.append((tool, resource))
         return True
 
-    def permit(tenant="tenant"):
+    def permit(tenant="tenant", *, now=None, ttl=30):
         return issue_permit(
             key,
             tenant_id=tenant,
@@ -36,6 +37,8 @@ def test_durable_admission_and_revocation(tmp_path):
                 definition=definition,
             ),
             policy_version="mcp-read-v1",
+            now=now,
+            ttl_seconds=ttl,
         )
 
     def execute(runtime, token, resource="synthetic"):
@@ -48,8 +51,33 @@ def test_durable_admission_and_revocation(tmp_path):
     token = permit()
     assert execute(gateway, token, "outside") == "DENIED_POLICY"
     assert execute(gateway, permit("other-tenant")) == "DENIED_POLICY"
-    assert execute(gateway, token) == "SUCCEEDED"
+    assert execute(gateway, permit(ttl=31)) == "DENIED_POLICY"
+    expired = permit(now=datetime.now(UTC) - timedelta(minutes=1))
+    assert execute(gateway, expired) == "DENIED_POLICY"
     restarted = MCPReadGateway(policy, identity, key.public_key(), database)
+
+    async def race():
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def wait_in_connector(tool, resource):
+            await dispatch(tool, resource)
+            entered.set()
+            await release.wait()
+            return True
+
+        args = {"tool": "read", "resource": "synthetic", "definition": definition}
+        async with asyncio.timeout(5):
+            winner = asyncio.create_task(gateway.execute(token, dispatch=wait_in_connector, **args))
+            await entered.wait()
+            try:
+                duplicate = await restarted.execute(token, dispatch=dispatch, **args)
+                assert duplicate["outcome"] == "DENIED_REPLAY"
+            finally:
+                release.set()
+                assert (await winner)["outcome"] == "SUCCEEDED"
+
+    asyncio.run(race())
     assert execute(restarted, token) == "DENIED_REPLAY"
     restarted.revoke()
     assert execute(gateway, permit()) == "DENIED_REVOKED"
@@ -60,7 +88,10 @@ def test_durable_admission_and_revocation(tmp_path):
     assert decisions == [
         ("DENIED_POLICY",),
         ("DENIED_POLICY",),
+        ("DENIED_POLICY",),
+        ("DENIED_POLICY",),
         ("SUCCEEDED",),
+        ("DENIED_REPLAY",),
         ("DENIED_REPLAY",),
         ("DENIED_REVOKED",),
     ]
