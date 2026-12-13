@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 import uuid
 from collections.abc import Awaitable, Callable, Iterator
@@ -15,6 +16,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from dusk.mcp_policy import ReadOnlyToolPolicy
 from dusk.permits import ActionPermit, PermitError, verify_permit
+
+_DISPATCH_TIMEOUT_SECONDS = 10
+_LEASE_SECONDS = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +67,19 @@ class MCPReadGateway:
                 minute INTEGER NOT NULL, reads INTEGER NOT NULL,
                 PRIMARY KEY (tenant, scope, agent)
             )""")
+
+            db.execute("""CREATE TABLE IF NOT EXISTS mcp_active_reads (
+                tenant TEXT PRIMARY KEY, receipt TEXT NOT NULL, expires_at INTEGER NOT NULL
+            )""")
+
+    def _has_active_read(self, db: sqlite3.Connection) -> bool:
+        return (
+            db.execute(
+                "SELECT 1 FROM mcp_active_reads WHERE tenant=? AND expires_at>?",
+                (self.identity.tenant, int(time())),
+            ).fetchone()
+            is not None
+        )
 
     def _take_quota(self, db: sqlite3.Connection) -> bool:
         minute = int(time()) // 60
@@ -150,6 +167,8 @@ class MCPReadGateway:
                     outcome = "DENIED_REVOKED"
                 elif replayed:
                     outcome = "DENIED_REPLAY"
+                elif self._has_active_read(db):
+                    outcome = "DENIED_CONCURRENCY"
                 elif not self._take_quota(db):
                     outcome = "DENIED_QUOTA"
                 else:
@@ -157,6 +176,12 @@ class MCPReadGateway:
                         """INSERT INTO mcp_receipts (id, permit_id, outcome)
                         VALUES (?, ?, 'ADMITTED')""",
                         (receipt, permit.permit_id),
+                    )
+                    db.execute(
+                        """INSERT INTO mcp_active_reads VALUES (?, ?, ?)
+                        ON CONFLICT(tenant) DO UPDATE SET
+                            receipt=excluded.receipt, expires_at=excluded.expires_at""",
+                        (self.identity.tenant, receipt, int(time()) + _LEASE_SECONDS),
                     )
                     return "ADMITTED"
             db.execute("INSERT INTO mcp_receipts (id, outcome) VALUES (?, ?)", (receipt, outcome))
@@ -175,10 +200,19 @@ class MCPReadGateway:
         receipt = str(uuid.uuid4())
         outcome = self._admit(receipt, permit, tool, resource, definition)
         if outcome == "ADMITTED":
+            outcome = "UPSTREAM_UNCERTAIN"
             try:
-                outcome = "SUCCEEDED" if await dispatch(tool, resource) else "UPSTREAM_ERROR"
+                async with asyncio.timeout(_DISPATCH_TIMEOUT_SECONDS):
+                    outcome = "SUCCEEDED" if await dispatch(tool, resource) else "UPSTREAM_ERROR"
+            except TimeoutError:
+                outcome = "UPSTREAM_UNCERTAIN"
             except Exception:
                 outcome = "UPSTREAM_ERROR"
-            with self._transaction() as db:
-                db.execute("UPDATE mcp_receipts SET outcome=? WHERE id=?", (outcome, receipt))
+            finally:
+                with self._transaction() as db:
+                    db.execute("UPDATE mcp_receipts SET outcome=? WHERE id=?", (outcome, receipt))
+                    db.execute(
+                        "DELETE FROM mcp_active_reads WHERE tenant=? AND receipt=?",
+                        (self.identity.tenant, receipt),
+                    )
         return {"receipt_id": receipt, "outcome": outcome}

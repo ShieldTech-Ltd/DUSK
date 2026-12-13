@@ -73,6 +73,8 @@ def test_durable_admission_and_revocation(tmp_path):
             try:
                 duplicate = await restarted.execute(token, dispatch=dispatch, **args)
                 assert duplicate["outcome"] == "DENIED_REPLAY"
+                competing = await restarted.execute(permit(), dispatch=dispatch, **args)
+                assert competing["outcome"] == "DENIED_CONCURRENCY"
             finally:
                 release.set()
                 assert (await winner)["outcome"] == "SUCCEEDED"
@@ -92,6 +94,7 @@ def test_durable_admission_and_revocation(tmp_path):
         ("DENIED_POLICY",),
         ("SUCCEEDED",),
         ("DENIED_REPLAY",),
+        ("DENIED_CONCURRENCY",),
         ("DENIED_REPLAY",),
         ("DENIED_REVOKED",),
     ]

@@ -16,6 +16,6 @@ Set `DUSK_MCP_PROVIDER_TOKEN` through the host's secure environment. The provide
 dusk mcp-read --config pilot.json --permit permit.json
 ```
 
-The command emits only a receipt ID and outcome. The SQLite receipt table records admission before the approved tool can run. A failed or uncertain outcome does not make a consumed permit reusable. Operators can revoke future reads through `MCPReadGateway.revoke()` for the affected identity. A call already admitted can finish.
+The command emits only a receipt ID and outcome. The SQLite receipt table records admission before the approved tool can run. A failed or uncertain outcome does not make a consumed permit reusable. Operators can revoke future reads through `MCPReadGateway.revoke()` for the affected identity. A call already admitted can finish. Each tenant has one in-flight read in this pilot. The gateway bounds the dispatch to ten seconds and uses a thirty-second lease to recover from a dead process. A dispatch timeout produces an uncertain outcome and the permit remains consumed.
 
 The HTTP adapter checks the tool definition again before calling it. The local HTTP fixture exercises the SDK protocol without a hosted provider. Before using a live pilot, verify the provider's read-only credential, HTTPS endpoint and host egress policy separately.
