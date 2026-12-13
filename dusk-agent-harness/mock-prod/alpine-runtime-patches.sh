@@ -13,7 +13,7 @@ case "$arch" in
   aarch64)
     sqlite_hash=a7c1a639e294538e1ee773bbd8b13abb6c02bbd5400222f31d1627f4ca8e92ce
     zlib_hash=d3e30d012a3445222b0b4a28f1d4d97ce67387f8b48561921111696da174f0de
-    libcrypto_hash=58ea027d8bd64fffac7d2106a9034341d6735387298a5e01b551429c73a13c71
+    libcrypto_hash=98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2
     libssl_hash=48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63311dc4
     ;;
   *) echo 'Unsupported runtime architecture' >&2; exit 1 ;;
