@@ -42,6 +42,7 @@ def test_remote_read_requires_trusted_tls_and_provider_credential(tmp_path, monk
     cert_path.write_bytes(cert.public_bytes(Encoding.PEM))
     key_path.write_bytes(key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert_path, key_path)
 
     definition = {
@@ -112,6 +113,7 @@ def test_remote_read_requires_trusted_tls_and_provider_credential(tmp_path, monk
             assert arrivals == []
             client_type = httpx2.AsyncClient
             trust = ssl.create_default_context(cafile=str(cert_path))
+            trust.minimum_version = ssl.TLSVersion.TLSv1_2
             monkeypatch.setattr(httpx2, "AsyncClient", lambda **kw: client_type(verify=trust, **kw))
             assert asyncio.run(
                 RemoteMCPRead(policy, "fixture-synthetic-read")("read_record", "synthetic")
