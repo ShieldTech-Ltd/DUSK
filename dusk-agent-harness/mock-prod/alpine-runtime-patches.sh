@@ -37,6 +37,8 @@ printf '%s  %s\n' "$libcrypto_hash" "$patch_dir/libcrypto.apk" \
   "$libssl_hash" "$patch_dir/libssl.apk" | sha256sum -c -
 apk add --no-cache --no-network "$patch_dir/sqlite.apk" "$patch_dir/zlib.apk" \
   "$patch_dir/libcrypto.apk" "$patch_dir/libssl.apk"
+# Update the installed BusyBox packages from the base image's signed v3.24 repository.
+apk add --no-cache --upgrade 'busybox=1.37.0-r32' 'busybox-binsh=1.37.0-r32' 'ssl_client=1.37.0-r32'
 apk info -v sqlite-libs zlib
 apk info -e -v "libcrypto3=$openssl_revision" "libssl3=$openssl_revision"
 if apk info -e sqlite || command -v sqlite3; then
