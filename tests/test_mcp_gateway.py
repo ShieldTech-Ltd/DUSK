@@ -64,3 +64,53 @@ def test_durable_admission_and_revocation(tmp_path):
         ("DENIED_REPLAY",),
         ("DENIED_REVOKED",),
     ]
+
+
+def test_quota_survives_session_rotation_and_isolates_tenants(tmp_path, monkeypatch):
+    import dusk.mcp_gateway as module
+
+    clock = [120]
+    monkeypatch.setattr(module, "time", lambda: clock[0])
+    key = Ed25519PrivateKey.generate()
+    definition = {"name": "read", "inputSchema": {"type": "object"}}
+    policy = ReadOnlyToolPolicy(
+        "https://owned.example/mcp", "read", "synthetic", tool_definition_digest(definition)
+    )
+    database = tmp_path / "shared.sqlite"
+    arrivals = []
+
+    def read(tenant, agent, session):
+        identity = ConnectorIdentity(tenant, agent, "principal", session)
+        gateway = MCPReadGateway(
+            policy, identity, key.public_key(), database,
+            agent_reads_per_minute=1, tenant_reads_per_minute=2,
+        )
+        request = {"tool": "read", "resource": "synthetic", "definition": definition}
+        permit = issue_permit(
+            key,
+            tenant_id=tenant,
+            agent_id=agent,
+            policy_version="mcp-read-v1",
+            action=policy.bind_action(principal="principal", session=session, **request),
+        )
+
+        async def dispatch(tool, resource):
+            arrivals.append((tenant, agent, session))
+            return True
+
+        return asyncio.run(gateway.execute(permit, dispatch=dispatch, **request))["outcome"]
+
+    assert read("a", "one", "original") == "SUCCEEDED"
+    for number in range(12):
+        assert read("a", "one", f"rotated-{number}") == "DENIED_QUOTA"
+    assert read("a", "two", "original") == "SUCCEEDED"
+    assert read("a", "three", "original") == "DENIED_QUOTA"
+    assert read("b", "one", "original") == "SUCCEEDED"
+    clock[0] = 180
+    assert read("a", "one", "renewed") == "SUCCEEDED"
+    assert arrivals == [
+        ("a", "one", "original"),
+        ("a", "two", "original"),
+        ("b", "one", "original"),
+        ("a", "one", "renewed"),
+    ]
