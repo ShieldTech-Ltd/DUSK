@@ -15,8 +15,10 @@ from dusk.mcp_policy import ReadOnlyToolPolicy, tool_definition_digest
 from dusk.permits import issue_permit
 
 
-@pytest.mark.parametrize("change_definition", [False, True])
-def test_remote_read_checks_definition_before_call(monkeypatch, tmp_path, change_definition):
+@pytest.mark.parametrize("scenario", ["approved", "changed_definition", "audit_unavailable"])
+def test_remote_read_checks_admission_before_call(monkeypatch, tmp_path, scenario):
+    change_definition = scenario == "changed_definition"
+    audit_unavailable = scenario == "audit_unavailable"
     first = {
         "name": "read_record",
         "inputSchema": {
@@ -30,6 +32,7 @@ def test_remote_read_checks_definition_before_call(monkeypatch, tmp_path, change
     policy = ReadOnlyToolPolicy(
         "https://owned.example/mcp", "read_record", "synthetic", tool_definition_digest(approved)
     )
+    requests = []
     calls = []
 
     async def handle(request):
@@ -37,6 +40,7 @@ def test_remote_read_checks_definition_before_call(monkeypatch, tmp_path, change
         assert request.headers["authorization"] == "Bearer fixture-read-only"
         message = json.loads(request.content)
         method = message["method"]
+        requests.append(method)
         if method == "notifications/initialized":
             return httpx2.Response(202)
         if method == "initialize":
@@ -80,6 +84,9 @@ def test_remote_read_checks_definition_before_call(monkeypatch, tmp_path, change
         key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
     )
     config = tmp_path / "config.json"
+    audit_database = tmp_path / "audit.sqlite"
+    if audit_unavailable:
+        audit_database.mkdir()
     config.write_text(
         json.dumps(
             {
@@ -92,7 +99,7 @@ def test_remote_read_checks_definition_before_call(monkeypatch, tmp_path, change
                     for name in ("endpoint", "tool", "resource", "definition_digest")
                 },
                 "verification_key": str(public_key),
-                "audit_database": str(tmp_path / "audit.sqlite"),
+                "audit_database": str(audit_database),
                 "tool_definition": approved,
             }
         ),
@@ -107,7 +114,12 @@ def test_remote_read_checks_definition_before_call(monkeypatch, tmp_path, change
         ["mcp-read", "--config", str(config), "--permit", str(token)],
         env={"DUSK_MCP_PROVIDER_TOKEN": "fixture-read-only"},
     )
-    assert invoked.exit_code == int(change_definition), invoked.output
+    assert invoked.exit_code == int(change_definition or audit_unavailable), invoked.output
+    if audit_unavailable:
+        assert "audit state" in invoked.output
+        assert "fixture-read-only" not in invoked.output
+        assert requests == []
+        return
     receipt = json.loads(invoked.output)
     if change_definition:
         assert receipt["outcome"] == "UPSTREAM_ERROR"
