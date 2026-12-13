@@ -24,7 +24,7 @@ jobs:
       - name: Verify permits, quota isolation, and connector receipts
         run: >-
           python -m pytest -q tests/test_mcp_gateway.py tests/test_mcp_remote.py
-          tests/test_action_permits.py --junitxml=results/mcp-defensive-validation.xml
+          tests/test_mcp_tls.py tests/test_action_permits.py --junitxml=results/mcp-defensive-validation.xml
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
