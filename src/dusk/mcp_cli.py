@@ -8,6 +8,7 @@ import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import click
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -20,7 +21,7 @@ from dusk.permits import ActionPermit
 _FILE = click.Path(exists=True, dir_okay=False, path_type=Path)
 
 
-def _read_object(path: Path) -> dict:
+def _read_object(path: Path) -> dict[str, Any]:
     with path.open("rb") as stream:
         raw = stream.read(128 * 1024 + 1)
     if len(raw) > 128 * 1024:

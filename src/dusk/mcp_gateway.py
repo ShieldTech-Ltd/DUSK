@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from time import time
 
@@ -124,6 +125,8 @@ class MCPReadGateway:
                     resource=resource,
                     definition=definition,
                 )
+                if permit.expires_at - permit.issued_at > timedelta(seconds=30):
+                    raise PermitError("MCP pilot permit exceeds the 30-second lifetime")
                 verify_permit(
                     permit,
                     self.key,
