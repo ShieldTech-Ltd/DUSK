@@ -57,6 +57,11 @@ class MCPReadGateway:
                 id TEXT PRIMARY KEY, permit_id TEXT UNIQUE, outcome TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS mcp_receipt_scope (
+                receipt TEXT PRIMARY KEY REFERENCES mcp_receipts(id),
+                tenant TEXT NOT NULL, agent TEXT NOT NULL, principal TEXT NOT NULL,
+                session TEXT NOT NULL, definition_digest TEXT NOT NULL
+            )""")
             db.execute("""CREATE TABLE IF NOT EXISTS mcp_revoked_sessions (
                 tenant TEXT NOT NULL, agent TEXT NOT NULL, principal TEXT NOT NULL,
                 session TEXT NOT NULL, PRIMARY KEY (tenant, agent, principal, session)
@@ -110,6 +115,7 @@ class MCPReadGateway:
     def _transaction(self) -> Iterator[sqlite3.Connection]:
         with closing(sqlite3.connect(self.database, timeout=5)) as db:
             db.execute("PRAGMA synchronous=FULL")
+            db.execute("PRAGMA foreign_keys=ON")
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 yield db
@@ -124,6 +130,12 @@ class MCPReadGateway:
                 "INSERT OR IGNORE INTO mcp_revoked_sessions VALUES (?, ?, ?, ?)",
                 self._identity_values(),
             )
+
+    def _record_scope(self, db: sqlite3.Connection, receipt: str) -> None:
+        db.execute(
+            "INSERT INTO mcp_receipt_scope VALUES (?, ?, ?, ?, ?, ?)",
+            (receipt, *self._identity_values(), self.policy.definition_digest),
+        )
 
     def _admit(
         self,
@@ -183,8 +195,10 @@ class MCPReadGateway:
                             receipt=excluded.receipt, expires_at=excluded.expires_at""",
                         (self.identity.tenant, receipt, int(time()) + _LEASE_SECONDS),
                     )
+                    self._record_scope(db, receipt)
                     return "ADMITTED"
             db.execute("INSERT INTO mcp_receipts (id, outcome) VALUES (?, ?)", (receipt, outcome))
+            self._record_scope(db, receipt)
             return outcome
 
     async def execute(

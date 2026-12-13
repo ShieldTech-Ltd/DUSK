@@ -87,6 +87,21 @@ def test_durable_admission_and_revocation(tmp_path):
 
     with sqlite3.connect(database) as db:
         decisions = db.execute("SELECT outcome FROM mcp_receipts ORDER BY rowid").fetchall()
+        scopes = db.execute(
+            """SELECT scope.tenant, scope.agent, scope.principal, scope.session,
+                      scope.definition_digest
+               FROM mcp_receipts AS receipt
+               JOIN mcp_receipt_scope AS scope ON scope.receipt = receipt.id"""
+        ).fetchall()
+    assert scopes == [
+        (
+            identity.tenant,
+            identity.agent,
+            identity.principal,
+            identity.session,
+            policy.definition_digest,
+        )
+    ] * len(decisions)
     assert decisions == [
         ("DENIED_POLICY",),
         ("DENIED_POLICY",),
