@@ -16,7 +16,7 @@ Unchanged upstream PR #237 was rejected: it still allowed nested/braced and adja
 
 The audit command executes the ordinary `npm audit --json` and retains its complete raw report. Audit execution/network/JSON/summary errors fail. The existing moderate threshold remains for Worker/console tooling; the existing low threshold remains for the isolated Cloudflare demo. A finding is dispositioned only when its complete dependency chain leads exclusively to this exact advisory on verified patched picomatch paths. Other advisories, mixed chains, unverified paths and unknown severities fail. The original audit still reports the affected registry version, and that raw finding remains in the CI artifact beside the exact source hashes and disposition.
 
-The local disposition expires 2026-12-01. It requires explicit maintainer review and must be replaced with a verified upstream release when available. No upstream approval or registry fix is implied. Raw reports and dispositions are retained in `worker-dependency-evidence` and `console-dependency-evidence` artifacts.
+The local disposition expires 2026-12-27. The 2026-12-13 registry and GitHub advisory check still found no patched upstream release. This two-week renewal requires maintainer approval of the unchanged backport and advisory scope. It requires explicit maintainer review and must be replaced with a verified upstream release when available. No upstream approval or registry fix is implied. Raw reports and dispositions are retained in `worker-dependency-evidence` and `console-dependency-evidence` artifacts.
 
 ## Verification
 
