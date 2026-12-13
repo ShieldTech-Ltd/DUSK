@@ -58,10 +58,7 @@ class ReadOnlyToolPolicy:
         """Build the action claims for DUSK's existing signed permit verifier."""
         if not principal or not session or tool != self.tool or resource != self.resource:
             raise PermitBindingError("MCP request outside approved scope")
-        if definition.get("name") != self.tool or not hmac.compare_digest(
-            self.definition_digest, tool_definition_digest(definition)
-        ):
-            raise PermitBindingError("MCP tool definition requires operator review")
+        self.verify_definition(definition)
         return {
             "type": "mcp.read",
             "principal": principal,
@@ -71,3 +68,9 @@ class ReadOnlyToolPolicy:
             "resource": self.resource,
             "definition_digest": self.definition_digest,
         }
+
+    def verify_definition(self, definition: dict[str, object]) -> None:
+        if definition.get("name") != self.tool or not hmac.compare_digest(
+            self.definition_digest, tool_definition_digest(definition)
+        ):
+            raise PermitBindingError("MCP tool definition requires operator review")
