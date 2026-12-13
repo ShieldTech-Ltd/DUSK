@@ -7,8 +7,19 @@ if (!nativeUrl || new URL(nativeUrl).hostname !== "127.0.0.1") throw new Error("
 
 export default defineConfig({
   plugins: [cloudflareTest({
-    wrangler: { configPath: "wrangler.jsonc" },
+    config: false,
+    main: "workers/dusk-gateway/src/index.ts",
     miniflare: {
+      // The native policy is the owned loopback server started by the harness.
+      // Docker packaging and Container startup have their own checks.
+      compatibilityDate: "2026-09-06",
+      durableObjects: {
+        DUSK_RUNTIME: { className: "DuskRuntimeDO", useSQLite: true },
+        REPLAY_GUARD: { className: "ReplayGuardDO", useSQLite: true },
+        SCOPE_GUARD: { className: "ScopeGuardDO", useSQLite: true },
+      },
+      r2Buckets: ["AUDIT_RECEIPTS"],
+      analyticsEngineDatasets: { DUSK_EVENTS: { dataset: "dusk_native_test_events" } },
       workers: [{ name: "owned-target-test", modules: true,
         script: readFileSync(new URL("../dusk-owned-target/src/index.js", import.meta.url), "utf8"),
         compatibilityDate: "2026-09-06",
