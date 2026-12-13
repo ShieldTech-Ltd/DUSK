@@ -7,6 +7,7 @@ from pathlib import Path
 
 import click
 
+from dusk.mcp_cli import mcp_read
 from dusk.terminal import TerminalError, TerminalRuntime, load_terminal_config
 
 _CONFIG = click.Path(exists=True, dir_okay=False, path_type=Path)
@@ -24,6 +25,7 @@ def register_terminal_commands(group: click.Group) -> None:
     group.add_command(doctor)
     group.add_command(run)
     group.add_command(mcp)
+    group.add_command(mcp_read)
 
 
 @click.command(help="Validate fixed-command configuration and local audit storage.")
