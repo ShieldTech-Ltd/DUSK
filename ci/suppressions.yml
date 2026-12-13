@@ -1,9 +1,2 @@
 version: 1
-suppressions:
-  - control: CTR-010
-    finding: CVE-2026-119586
-    kind: false-component-attribution
-    package: sqlite-libs=3.54.1-r0
-    reason: SQLite identifies this as a C CLI .recover issue, not a core-library bug. The CLI package and executable are absent and CI asserts this before scanning. No library CVE is exempted.
-    owner: Security Engineering
-    expires: 2026-11-30
+suppressions: []

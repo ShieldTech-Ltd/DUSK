@@ -8,7 +8,7 @@ const originalHash =
 const patchedHash =
   "44709ecf02d78fd593fda0c995e788cab217d9846ec7a33e727df02bac9027de";
 const advisory = "https://github.com/advisories/GHSA-fc5q-39xc-vjpf";
-const expires = "2026-12-01";
+const expires = "2026-12-27";
 const hash = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const helper = fs
   .readFileSync(

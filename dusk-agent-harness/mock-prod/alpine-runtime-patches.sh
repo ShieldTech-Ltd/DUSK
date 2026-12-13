@@ -7,14 +7,14 @@ case "$arch" in
   x86_64)
     sqlite_hash=5dfd76936e795efd988d6bad4949b8d20c410d6dc9dd256da884111f668f3915
     zlib_hash=7b05bc778b8b25cd880835b40114182bd4d1581717504d0129c810c0a14291cb
-    libcrypto_hash=042026082cc9bc7872d1baa81755c50efa70b05f03b5369fdc5f0a1303009720
-    libssl_hash=18c5778cbe52e1991303f8531970b05d4e6e036ea08349322f7422f42a689dc7
+    libcrypto_hash=4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f5904c817
+    libssl_hash=f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4
     ;;
   aarch64)
     sqlite_hash=a7c1a639e294538e1ee773bbd8b13abb6c02bbd5400222f31d1627f4ca8e92ce
     zlib_hash=d3e30d012a3445222b0b4a28f1d4d97ce67387f8b48561921111696da174f0de
-    libcrypto_hash=58ea027d8bd64fffac7d2106a9034341d6735387298a5e01b551429c73a13c71
-    libssl_hash=4aff30f84e7ac922b026f8b2dd574d91bb3bb01d22767a8a9a0a10c5ef64a44b
+    libcrypto_hash=98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2
+    libssl_hash=48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63311dc4
     ;;
   *) echo 'Unsupported runtime architecture' >&2; exit 1 ;;
 esac
@@ -23,7 +23,7 @@ trap 'rm -rf "$patch_dir"' EXIT
 origin=https://dl-cdn.alpinelinux.org/alpine
 sqlite_url=$origin/v3.25/main/$arch/sqlite-libs-3.54.1-r0.apk
 zlib_url=$origin/v3.24/main/$arch/zlib-1.4-r0.apk
-openssl_revision=3.5.9-r1
+openssl_revision=3.5.10-r0
 libcrypto_url=$origin/v3.24/main/$arch/libcrypto3-$openssl_revision.apk
 libssl_url=$origin/v3.24/main/$arch/libssl3-$openssl_revision.apk
 wget -q -O "$patch_dir/sqlite.apk" "$sqlite_url"
@@ -37,6 +37,8 @@ printf '%s  %s\n' "$libcrypto_hash" "$patch_dir/libcrypto.apk" \
   "$libssl_hash" "$patch_dir/libssl.apk" | sha256sum -c -
 apk add --no-cache --no-network "$patch_dir/sqlite.apk" "$patch_dir/zlib.apk" \
   "$patch_dir/libcrypto.apk" "$patch_dir/libssl.apk"
+# Update the installed BusyBox packages from the base image's signed v3.24 repository.
+apk add --no-cache --upgrade 'busybox=1.37.0-r32' 'busybox-binsh=1.37.0-r32' 'ssl_client=1.37.0-r32'
 apk info -v sqlite-libs zlib
 apk info -e -v "libcrypto3=$openssl_revision" "libssl3=$openssl_revision"
 if apk info -e sqlite || command -v sqlite3; then
