@@ -1,16 +1,17 @@
 """Exercise the real SDK client against an owned in-memory HTTP fixture."""
 
-import asyncio
 import json
 
 import httpx2
 import pytest
+from click.testing import CliRunner
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from mcp import types
 
-from dusk.mcp_gateway import ConnectorIdentity, MCPReadGateway
+from dusk.cli import main
+from dusk.mcp_gateway import ConnectorIdentity
 from dusk.mcp_policy import ReadOnlyToolPolicy, tool_definition_digest
-from dusk.mcp_remote import MCPReadConnector
 from dusk.permits import issue_permit
 
 
@@ -63,7 +64,6 @@ def test_remote_read_checks_definition_before_call(monkeypatch, tmp_path, change
     monkeypatch.setattr(httpx2, "AsyncClient", fixture_client)
     identity = ConnectorIdentity("pilot-tenant", "agent", "principal", "session")
     key = Ed25519PrivateKey.generate()
-    gateway = MCPReadGateway(policy, identity, key.public_key(), tmp_path / "audit.sqlite")
     request = {"tool": "read_record", "resource": "synthetic", "definition": approved}
     permit = issue_permit(
         key,
@@ -75,8 +75,40 @@ def test_remote_read_checks_definition_before_call(monkeypatch, tmp_path, change
         policy_version="mcp-read-v1",
     )
 
-    connector = MCPReadConnector(gateway, "fixture-read-only", approved)
-    receipt = asyncio.run(connector.execute(permit, tool="read_record", resource="synthetic"))
+    public_key = tmp_path / "permit.pub"
+    public_key.write_bytes(
+        key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
+    )
+    config = tmp_path / "config.json"
+    config.write_text(
+        json.dumps(
+            {
+                "identity": {
+                    name: getattr(identity, name)
+                    for name in ("tenant", "agent", "principal", "session")
+                },
+                "policy": {
+                    name: getattr(policy, name)
+                    for name in ("endpoint", "tool", "resource", "definition_digest")
+                },
+                "verification_key": str(public_key),
+                "audit_database": str(tmp_path / "audit.sqlite"),
+                "tool_definition": approved,
+            }
+        ),
+        encoding="utf-8",
+    )
+    token = tmp_path / "permit.json"
+    token.write_text(
+        json.dumps({**permit.unsigned_payload(), "signature": permit.signature}), encoding="utf-8"
+    )
+    invoked = CliRunner().invoke(
+        main,
+        ["mcp-read", "--config", str(config), "--permit", str(token)],
+        env={"DUSK_MCP_PROVIDER_TOKEN": "fixture-read-only"},
+    )
+    assert invoked.exit_code == int(change_definition), invoked.output
+    receipt = json.loads(invoked.output)
     if change_definition:
         assert receipt["outcome"] == "UPSTREAM_ERROR"
         assert calls == []
