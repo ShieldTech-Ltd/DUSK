@@ -82,8 +82,12 @@ def test_quota_survives_session_rotation_and_isolates_tenants(tmp_path, monkeypa
     def read(tenant, agent, session):
         identity = ConnectorIdentity(tenant, agent, "principal", session)
         gateway = MCPReadGateway(
-            policy, identity, key.public_key(), database,
-            agent_reads_per_minute=1, tenant_reads_per_minute=2,
+            policy,
+            identity,
+            key.public_key(),
+            database,
+            agent_reads_per_minute=1,
+            tenant_reads_per_minute=2,
         )
         request = {"tool": "read", "resource": "synthetic", "definition": definition}
         permit = issue_permit(

@@ -16,9 +16,9 @@ _HASH = re.compile(r"[0-9a-f]{64}\Z")
 
 def tool_definition_digest(definition: dict[str, object]) -> str:
     """Fingerprint the complete, JSON-compatible MCP tool definition."""
-    encoded = json.dumps(
-        definition, sort_keys=True, separators=(",", ":"), allow_nan=False
-    ).encode("utf-8")
+    encoded = json.dumps(definition, sort_keys=True, separators=(",", ":"), allow_nan=False).encode(
+        "utf-8"
+    )
     return hashlib.sha256(encoded).hexdigest()
 
 

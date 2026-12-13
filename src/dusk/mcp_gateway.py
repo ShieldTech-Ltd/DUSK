@@ -156,9 +156,7 @@ class MCPReadGateway:
                         (receipt, permit.permit_id),
                     )
                     return "ADMITTED"
-            db.execute(
-                "INSERT INTO mcp_receipts (id, outcome) VALUES (?, ?)", (receipt, outcome)
-            )
+            db.execute("INSERT INTO mcp_receipts (id, outcome) VALUES (?, ?)", (receipt, outcome))
             return outcome
 
     async def execute(

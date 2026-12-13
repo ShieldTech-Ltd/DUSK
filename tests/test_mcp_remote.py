@@ -10,7 +10,7 @@ from mcp import types
 
 from dusk.mcp_gateway import ConnectorIdentity, MCPReadGateway
 from dusk.mcp_policy import ReadOnlyToolPolicy, tool_definition_digest
-from dusk.mcp_remote import RemoteMCPRead
+from dusk.mcp_remote import MCPReadConnector
 from dusk.permits import issue_permit
 
 
@@ -61,7 +61,6 @@ def test_remote_read_checks_definition_before_call(monkeypatch, tmp_path, change
         return client_type(transport=httpx2.MockTransport(handle), **kwargs)
 
     monkeypatch.setattr(httpx2, "AsyncClient", fixture_client)
-    remote = RemoteMCPRead(policy, "fixture-read-only")
     identity = ConnectorIdentity("pilot-tenant", "agent", "principal", "session")
     key = Ed25519PrivateKey.generate()
     gateway = MCPReadGateway(policy, identity, key.public_key(), tmp_path / "audit.sqlite")
@@ -70,11 +69,14 @@ def test_remote_read_checks_definition_before_call(monkeypatch, tmp_path, change
         key,
         tenant_id=identity.tenant,
         agent_id=identity.agent,
-        action=policy.bind_action(principal=identity.principal, session=identity.session, **request),
+        action=policy.bind_action(
+            principal=identity.principal, session=identity.session, **request
+        ),
         policy_version="mcp-read-v1",
     )
 
-    receipt = asyncio.run(gateway.execute(permit, dispatch=remote, **request))
+    connector = MCPReadConnector(gateway, "fixture-read-only", approved)
+    receipt = asyncio.run(connector.execute(permit, tool="read_record", resource="synthetic"))
     if change_definition:
         assert receipt["outcome"] == "UPSTREAM_ERROR"
         assert calls == []

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 
 import httpx2
 from mcp import ClientSession, types
 from mcp.client.streamable_http import streamable_http_client
 
+from dusk.mcp_gateway import MCPReadGateway
 from dusk.mcp_policy import ReadOnlyToolPolicy
+from dusk.permits import ActionPermit
 
 
 class RemoteMCPRead:
@@ -43,3 +46,28 @@ class RemoteMCPRead:
             self.policy.verify_definition(matching[0].model_dump(mode="json", by_alias=True))
             result = await session.call_tool(tool, arguments={"resource": resource})
             return isinstance(result, types.CallToolResult) and not result.is_error
+
+
+class MCPReadConnector:
+    """Host entry point for an authenticated identity and approved remote read."""
+
+    def __init__(
+        self,
+        gateway: MCPReadGateway,
+        credential: str,
+        approved_definition: dict[str, object],
+    ) -> None:
+        gateway.policy.verify_definition(approved_definition)
+        self._gateway = gateway
+        self._remote = RemoteMCPRead(gateway.policy, credential)
+        self._definition = deepcopy(approved_definition)
+
+    async def execute(self, permit: ActionPermit, *, tool: str, resource: str) -> dict[str, str]:
+        """Dispatch through the configured adapter after durable admission."""
+        return await self._gateway.execute(
+            permit,
+            tool=tool,
+            resource=resource,
+            definition=self._definition,
+            dispatch=self._remote,
+        )
